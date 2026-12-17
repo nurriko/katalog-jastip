@@ -151,6 +151,8 @@
                     
                     <button onclick="handleAuth()" id="auth-btn" class="w-full bg-gradient-to-r from-rose-600 to-red-600 text-white py-3.5 rounded-xl font-black text-sm uppercase tracking-widest shadow-[0_8px_20px_-6px_rgba(225,29,72,0.6)] hover:from-rose-700 hover:to-red-700 transition transform hover:-translate-y-0.5">Masuk Aplikasi</button>
                     
+                    <button onclick="enterGuestMode()" id="guest-btn" class="w-full bg-white border-2 border-slate-300 text-slate-700 hover:border-slate-800 hover:bg-slate-50 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition">👀 Lihat Katalog Saja (Tanpa Login)</button>
+
                     <div class="flex justify-between items-center px-1 pt-2">
                         <p onclick="toggleAuthMode()" id="auth-toggle-text" class="text-[11px] text-red-600 font-bold cursor-pointer hover:underline uppercase tracking-wide">Daftar Akun</p>
                         <p onclick="handleForgotPassword()" id="forgot-password-text" class="text-[11px] text-slate-500 font-bold cursor-pointer hover:underline uppercase tracking-wide">Lupa Password?</p>
@@ -468,6 +470,13 @@
                 </div>
 
                 <div id="jastip-panel-catalog" class="space-y-4">
+                    <div id="guest-notice" class="hidden bg-slate-800 text-white p-3 md:p-4 rounded-2xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-2">
+                        <div>
+                            <p class="text-xs md:text-sm font-black uppercase tracking-widest">👀 Mode Lihat Katalog</p>
+                            <p class="text-[10px] md:text-xs font-bold text-slate-300 mt-0.5">Anda hanya bisa melihat katalog. Pemesanan, keranjang, dan checkout tidak tersedia.</p>
+                        </div>
+                        <button onclick="logout()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-[10px] md:text-xs font-black uppercase tracking-widest shrink-0">Login / Daftar</button>
+                    </div>
                     <div class="bg-white p-3 md:p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-3">
                         <div class="flex items-center gap-2">
                             <span class="text-xl">🎯</span>
@@ -747,6 +756,12 @@
         let activeTimerInterval = null;
         let isListView = false;
 
+        // --- MODE LIHAT KATALOG (GUEST / VIEW-ONLY) ---
+        // true  = pengunjung bisa lihat katalog kapan saja (sebelum WAR & saat aplikasi dikunci)
+        // false = mengikuti aturan yang sama dengan login jastiper (default)
+        const GUEST_BYPASS_WAR_LOCK = false;
+        let isGuestMode = false;
+
         let warStartTimeGlobal = 0;
         let warEndTimeGlobal = 0;
         let isAppLockedGlobal = false;
@@ -834,6 +849,11 @@
                 } else {
                     lockStatusEl.innerHTML = `<span class="bg-emerald-100 text-emerald-800 px-2 py-1 rounded shadow-sm border border-emerald-200 uppercase tracking-widest text-[9px]">STATUS:</span> <span class="text-emerald-600 text-xs">🟢 APLIKASI TERBUKA (PUBLIK)</span>`;
                 }
+            }
+
+            if (isGuestMode && isAppLockedGlobal && !GUEST_BYPASS_WAR_LOCK) {
+                logout();
+                showToast("Sistem sedang dikunci oleh Superadmin.", true);
             }
 
             // Auto-logout jastiper yang sedang online jika aplikasi tiba-tiba dikunci
@@ -1050,6 +1070,9 @@
                 if (currentUser && !isAdmin) {
                     logout();
                     showToast("Sesi WAR belum dimulai, Anda dikeluarkan dari arena.", true);
+                } else if (isGuestMode && !GUEST_BYPASS_WAR_LOCK) {
+                    logout();
+                    showToast("Katalog belum dibuka. Silakan tunggu hitung mundur selesai.", true);
                 }
             } 
             else if (warStartTimeGlobal <= now && warEndTimeGlobal > now) {
@@ -1075,7 +1098,7 @@
             const isJastipView = document.getElementById('jastip-view') && !document.getElementById('jastip-view').classList.contains('hidden');
             const isCatalogTab = document.getElementById('jastip-panel-catalog') && !document.getElementById('jastip-panel-catalog').classList.contains('hidden');
             
-            if(isJastipView && isCatalogTab && ordersData && ordersData.length > 0) {
+            if(!isGuestMode && isJastipView && isCatalogTab && ordersData && ordersData.length > 0) {
                 if (Math.random() > 0.4) {
                     const realOrders = ordersData.filter(o => o.status === 'Cart' || o.status === 'Pending' || o.status === 'Paid');
                     
@@ -1160,6 +1183,7 @@
         }
 
         function renderAllViews() {
+            if (isGuestMode) { renderJastipGrid(); return; }
             if (!currentUser) return;
             if (isAdminName(currentUser)) {
                 renderAdminInventory();
@@ -1288,6 +1312,40 @@
             }
         }
 
+        function enterGuestMode() {
+            if (!GUEST_BYPASS_WAR_LOCK) {
+                if (warStartTimeGlobal > nowTs()) return showToast("Katalog belum dibuka! Silakan tunggu hitung mundur selesai.", true);
+                if (isAppLockedGlobal) return showToast("Aplikasi sedang dikunci oleh Superadmin.", true);
+            }
+            isGuestMode = true;
+            currentUser = null;
+            document.getElementById('auth-view').classList.add('hidden');
+            document.getElementById('app-view').classList.remove('hidden');
+            document.getElementById('admin-view').classList.add('hidden');
+            document.getElementById('jastip-view').classList.remove('hidden');
+            document.getElementById('fomo-banner').classList.add('hidden');
+            document.getElementById('user-role-label').innerText = "Mode Lihat Katalog";
+            document.getElementById('welcome-text').classList.add('hidden');
+            const lb = document.getElementById('btnLogout');
+            lb.innerText = "Login";
+            lb.classList.remove('hidden');
+            document.getElementById('jastip-tab-myorders').classList.add('hidden');
+            document.getElementById('guest-notice').classList.remove('hidden');
+            switchJastipTab('catalog');
+            renderJastipGrid();
+        }
+
+        // Kembalikan tampilan ke kondisi normal (dipanggil saat logout / keluar dari mode lihat katalog)
+        function exitGuestUi() {
+            if (!isGuestMode) return;
+            isGuestMode = false;
+            closeModal();
+            document.getElementById('jastip-tab-myorders').classList.remove('hidden');
+            document.getElementById('guest-notice').classList.add('hidden');
+            document.getElementById('btnLogout').innerText = "Logout";
+            document.getElementById('user-role-label').innerText = "Sistem Terpusat";
+        }
+
         function proceedLoginSuccess(user, isAdmin) {
             currentUser = user;
             localStorage.setItem('jastip_currentUser', user);
@@ -1308,6 +1366,7 @@
         }
 
         function logout() {
+            exitGuestUi();
             currentUser = null;
             localStorage.removeItem('jastip_currentUser');
             document.getElementById('app-view').classList.add('hidden');
@@ -2220,6 +2279,7 @@
         }
 
         function switchJastipTab(tabName) {
+            if (isGuestMode) tabName = 'catalog';
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.getElementById(`jastip-tab-${tabName}`).classList.add('active');
             document.getElementById('jastip-panel-catalog').classList.add('hidden');
@@ -2451,6 +2511,20 @@
             btn.disabled = true;
             btn.className = "w-full bg-slate-200 text-slate-400 font-black py-4 rounded-xl text-[11px] md:text-sm uppercase tracking-widest cursor-not-allowed border-2 border-slate-300";
             btn.innerText = "PILIH TARGET SIZE DULU";
+
+            // Mode lihat katalog: ukuran tetap tampil, tetapi tidak bisa dipilih / dipesan
+            const qtyWrap = qtyInput.parentElement.parentElement;
+            if (isGuestMode) {
+                container.querySelectorAll('.variant-row').forEach(el => {
+                    el.removeAttribute('onclick');
+                    el.classList.remove('cursor-pointer', 'hover:border-red-400', 'hover:bg-red-50', 'hover:shadow-md');
+                    el.classList.add('cursor-default');
+                });
+                qtyWrap.classList.add('hidden');
+                btn.innerText = "🔒 MODE LIHAT SAJA — LOGIN UNTUK MEMESAN";
+            } else {
+                qtyWrap.classList.remove('hidden');
+            }
             
             document.getElementById('product-modal').classList.remove('hidden');
         }
@@ -2458,6 +2532,7 @@
         function closeModal() { document.getElementById('product-modal').classList.add('hidden'); }
 
         function selectVariant(variantId) {
+            if (isGuestMode) return;
             document.querySelectorAll('.variant-row').forEach(el => el.classList.remove('border-red-500', 'bg-red-50', 'shadow-md', 'ring-2', 'ring-red-200'));
             document.getElementById(`vr-${variantId}`).classList.add('border-red-500', 'bg-red-50', 'shadow-md', 'ring-2', 'ring-red-200');
             
@@ -2475,6 +2550,7 @@
         }
 
         async function submitOrder() {
+            if (isGuestMode) return showToast("Mode lihat katalog: pemesanan tidak tersedia. Silakan login.", true);
             if (!selectedVariantForOrder || isAddingToCart) return;
             const now = nowTs();
             if (warStartTimeGlobal > now) return showToast("Sesi WAR belum dimulai.", true);
@@ -2522,6 +2598,7 @@
         }
 
         async function editCartItemQty(orderId) {
+            if (isGuestMode) return;
             const o = ordersData.find(x => x.id === orderId && x.status === 'Cart');
             if (!o) return;
             const newQtyStr = prompt("Masukkan jumlah (Qty) baru untuk pesanan ini:");
@@ -2549,6 +2626,7 @@
         }
 
         function deleteCartItem(orderId) {
+            if (isGuestMode) return;
             if (!confirm("Yakin hapus target ini dari keranjang?")) return;
             txn('jastip_orders', arr => arr.filter(o => !(o.id === orderId && o.status === 'Cart')))
                 .then(ok => showToast(ok ? "Target dilepaskan dari keranjang!" : "Gagal membuang target. Coba lagi.", !ok));
@@ -2710,6 +2788,7 @@
         }
 
         function clearMyCart() {
+            if (isGuestMode) return;
             if (!confirm("⚠️ Kosongkan keranjang?")) return;
             const me = currentUser.toLowerCase();
             txn('jastip_orders', arr => arr.filter(o => !(o.status === 'Cart' && o.username && o.username.toLowerCase() === me)))
@@ -2717,6 +2796,7 @@
         }
 
         async function processSelesaiCheckout() {
+            if (isGuestMode) return showToast("Mode lihat katalog: checkout tidak tersedia. Silakan login.", true);
             if (isProcessingCheckout) return;
             const me = currentUser.toLowerCase();
             const cart = ordersData.filter(o => o.status === 'Cart' && o.username && o.username.toLowerCase() === me);
@@ -2804,6 +2884,7 @@
         }
 
         async function submitReceiptPayment() {
+            if (isGuestMode) return;
             if (isSubmittingProof) return;
             const me = currentUser.toLowerCase();
             const pending = ordersData.filter(o => o.username && o.username.toLowerCase() === me && o.status === 'Pending');
