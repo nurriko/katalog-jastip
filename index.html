@@ -757,9 +757,10 @@
         let isListView = false;
 
         // --- MODE LIHAT KATALOG (GUEST / VIEW-ONLY) ---
-        // true  = pengunjung bisa lihat katalog kapan saja (sebelum WAR & saat aplikasi dikunci)
-        // false = mengikuti aturan yang sama dengan login jastiper (default)
-        const GUEST_BYPASS_WAR_LOCK = false;
+        // GUEST_BYPASS_APP_LOCK: true = pengunjung tetap bisa lihat katalog walau admin mengunci aplikasi
+        // GUEST_BYPASS_PRE_WAR : true = pengunjung bisa lihat katalog sebelum WAR dimulai (hitung mundur)
+        const GUEST_BYPASS_APP_LOCK = true;
+        const GUEST_BYPASS_PRE_WAR = false;
         let isGuestMode = false;
 
         let warStartTimeGlobal = 0;
@@ -851,7 +852,7 @@
                 }
             }
 
-            if (isGuestMode && isAppLockedGlobal && !GUEST_BYPASS_WAR_LOCK) {
+            if (isGuestMode && isAppLockedGlobal && !GUEST_BYPASS_APP_LOCK) {
                 logout();
                 showToast("Sistem sedang dikunci oleh Superadmin.", true);
             }
@@ -1070,7 +1071,7 @@
                 if (currentUser && !isAdmin) {
                     logout();
                     showToast("Sesi WAR belum dimulai, Anda dikeluarkan dari arena.", true);
-                } else if (isGuestMode && !GUEST_BYPASS_WAR_LOCK) {
+                } else if (isGuestMode && !GUEST_BYPASS_PRE_WAR) {
                     logout();
                     showToast("Katalog belum dibuka. Silakan tunggu hitung mundur selesai.", true);
                 }
@@ -1313,10 +1314,8 @@
         }
 
         function enterGuestMode() {
-            if (!GUEST_BYPASS_WAR_LOCK) {
-                if (warStartTimeGlobal > nowTs()) return showToast("Katalog belum dibuka! Silakan tunggu hitung mundur selesai.", true);
-                if (isAppLockedGlobal) return showToast("Aplikasi sedang dikunci oleh Superadmin.", true);
-            }
+            if (!GUEST_BYPASS_PRE_WAR && warStartTimeGlobal > nowTs()) return showToast("Katalog belum dibuka! Silakan tunggu hitung mundur selesai.", true);
+            if (!GUEST_BYPASS_APP_LOCK && isAppLockedGlobal) return showToast("Aplikasi sedang dikunci oleh Superadmin.", true);
             isGuestMode = true;
             currentUser = null;
             document.getElementById('auth-view').classList.add('hidden');
