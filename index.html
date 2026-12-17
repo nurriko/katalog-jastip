@@ -781,6 +781,15 @@
         let userAccounts = [];
         let inventoryData = [];
         let photoDatabase = {};
+
+        // Gambar pengganti untuk baju yang belum punya foto: kaos putih + label NO PHOTO
+        const NO_PHOTO_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">' +
+            '<rect width="200" height="200" fill="#f1f5f9"/>' +
+            '<path d="M70 28 L38 44 L18 82 L48 96 L58 80 L58 172 L142 172 L142 80 L152 96 L182 82 L162 44 L130 28 C124 42 112 48 100 48 C88 48 76 42 70 28 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="3" stroke-linejoin="round"/>' +
+            '<path d="M70 28 C76 42 88 48 100 48 C112 48 124 42 130 28" fill="none" stroke="#cbd5e1" stroke-width="3"/>' +
+            '<text x="100" y="118" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="11.5" letter-spacing="0.5" fill="#64748b">NO PHOTO</text>' +
+            '</svg>');
         let ordersData = [];
         let bankDatabase = defaultBank();
         let masterDiscounts = {};
@@ -2351,7 +2360,7 @@
                 return;
             }
 
-            const placeholder = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="%23f1f5f9"/><text x="50" y="50" dominant-baseline="middle" text-anchor="middle" font-family='sans-serif' font-weight='900' font-size="10" fill="%23cbd5e1">NO IMAGE</text></svg>`;
+            const placeholder = NO_PHOTO_IMG;
 
             if(isListView) {
                 grid.className = "flex flex-col gap-3 md:gap-4 w-full";
@@ -2472,7 +2481,7 @@
 
             document.getElementById('modal-brand').innerText = product.brand;
             document.getElementById('modal-title').innerText = product.product;
-            document.getElementById('modal-img').src = photoDatabase[safeKey] || "";
+            document.getElementById('modal-img').src = photoDatabase[safeKey] || NO_PHOTO_IMG;
             document.getElementById('modal-discount').innerText = dVal > 0 ? dVal + '% OFF' : '0%';
 
             if (product.totalStock > 0 && product.totalStock <= 5) {
